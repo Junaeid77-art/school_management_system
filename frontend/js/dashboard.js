@@ -214,3 +214,228 @@ async function openProfile(roll, activeExam = 0) {
   const age = s.date_of_birth ? Math.floor((Date.now() - new Date(s.date_of_birth)) / 31557600000) : "";
   const row = (icon, label, value) => `<div class="info-row">${icon}<div><small>${label}</small><b>${esc(value) || "–"}</b></div></div>`;
 
+  const render = (active) => {
+    $("#profileBox").innerHTML = `
+      <div class="modal-head profile-head">
+        ${avatar(s.name)}
+        <div>
+          <h3>${esc(s.name)}</h3>
+          <p>Class ${s.class} · Section ${pad2(s.section)} · Roll ${pad2(s.class_roll)}</p>
+          <div class="roll-chips">
+            <span>Roll no. <b>${esc(s.roll)}</b></span>
+            <span>Class code <b>${pad2(s.class)}</b></span><span>Section <b>${pad2(s.section)}</b></span><span>Roll <b>${pad2(s.class_roll)}</b></span>
+          </div>
+        </div>
+        <button class="modal-close" data-close aria-label="Close" type="button">${ICON_CLOSE}</button>
+      </div>
+      <div class="modal-body">
+        <div class="profile-grid">
+          <div class="info-list">
+            <h4>Student details</h4>
+            <div class="blood-big">${ICON.drop}<div><small>Blood group</small><b>${esc(s.blood_group) || "–"}</b></div></div>
+            ${row(ICON.person, "Father's name", s.father_name)}
+            ${row(ICON.heart, "Mother's name", s.mother_name)}
+            ${row(ICON.cal, "Date of birth", s.date_of_birth ? `${formatDate(s.date_of_birth)} (${age} years)` : "")}
+            ${row(ICON.book, "Religion · Gender", `${s.religion || "–"} · ${s.gender}`)}
+            ${row(ICON.phone, "Guardian phone", s.phone)}
+            ${row(ICON.pin, "Address", s.address)}
+          </div>
+          <div>
+            <h4>Marksheets of previous exams</h4>
+            ${marksheetHTML(data.results, active)}
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-danger btn-sm" data-p="delete" type="button">${ICON.trash} Delete</button>
+        <span style="flex:1"></span>
+        <button class="btn btn-ghost btn-sm" data-p="print" type="button">Print</button>
+        <button class="btn btn-ghost btn-sm" data-p="edit" type="button">${ICON.edit} Edit details</button>
+        <button class="btn btn-navy btn-sm" data-p="marks" type="button">Edit marks</button>
+      </div>`;
+    const box = $("#profileBox");
+    box.querySelectorAll("[data-exam-tab]").forEach((t) => t.addEventListener("click", () => render(+t.dataset.examTab)));
+    box.querySelector('[data-p="delete"]').onclick = () => deleteStudent(s.roll, s.name);
+    box.querySelector('[data-p="print"]').onclick = () => window.print();
+    box.querySelector('[data-p="edit"]').onclick = () => openStudentForm(s);
+    box.querySelector('[data-p="marks"]').onclick = () => openMarks(s, data.results, data.subjects, data.results[active]?.exam_id);
+  };
+  render(activeExam);
+  openModal($("#profileModal"));
+}
+
+// ---------- Add / edit student ----------
+$("#addStudentBtn").addEventListener("click", () => openStudentForm(null));
+
+function openStudentForm(s) {
+  const editing = !!s;
+  s = s || { class: filter.class || 3, section: 1, class_roll: "", gender: "Male", religion: "Islam", blood_group: "" };
+  const opt = (list, value) => list.map((v) => {
+    const [val, label] = Array.isArray(v) ? v : [v, v];
+    return `<option value="${esc(val)}" ${String(val) === String(value) ? "selected" : ""}>${esc(label)}</option>`;
+  }).join("");
+  const form = $("#studentForm");
+  form.innerHTML = `
+    <div class="form-head">
+      <div><h3>${editing ? "Edit student" : "Add a new student"}</h3><p>${editing ? "Change the details and save." : "The roll number is made from class, section and roll."}</p></div>
+      <button class="modal-close" data-close aria-label="Close" type="button">${ICON_CLOSE}</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field full"><label>Full name</label><input name="name" value="${esc(s.name)}" required></div>
+      </div>
+      <div class="form-grid three" style="margin-top:16px">
+        <div class="field"><label>Class</label><select name="class">${opt([3, 4, 5, 6, 7, 8, 9, 10], s.class)}</select></div>
+        <div class="field"><label>Section</label><select name="section">${opt([[1, "01"], [2, "02"]], s.section)}</select></div>
+        <div class="field"><label>Roll in section</label><input name="class_roll" type="number" min="1" max="99" value="${esc(s.class_roll)}" required></div>
+      </div>
+      <div class="roll-preview" style="margin:16px 0"><b id="rollPreview">------</b><span>Roll number = class code + section code + roll</span></div>
+      <div class="form-grid">
+        <div class="field"><label>Father's name</label><input name="father_name" value="${esc(s.father_name)}"></div>
+        <div class="field"><label>Mother's name</label><input name="mother_name" value="${esc(s.mother_name)}"></div>
+        <div class="field"><label>Blood group</label><select name="blood_group"><option value="">Not known</option>${opt(BLOOD_GROUPS, s.blood_group)}</select></div>
+        <div class="field"><label>Date of birth</label><input name="date_of_birth" type="date" value="${esc(s.date_of_birth)}"></div>
+        <div class="field"><label>Religion</label><select name="religion">${opt(["Islam", "Hinduism", "Christianity", "Buddhism", "Other"], s.religion)}</select></div>
+        <div class="field"><label>Gender</label><select name="gender">${opt(["Male", "Female"], s.gender)}</select></div>
+        <div class="field"><label>Guardian phone</label><input name="phone" value="${esc(s.phone)}"></div>
+        <div class="field"><label>Address</label><input name="address" value="${esc(s.address)}"></div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost btn-sm" data-close type="button">Cancel</button>
+      <button class="btn btn-navy btn-sm" type="submit">${editing ? "Save changes" : "Add student"}</button>
+    </div>`;
+
+  const preview = () => {
+    const f = new FormData(form);
+    const roll = Number(f.get("class_roll"));
+    $("#rollPreview").textContent = pad2(f.get("class")) + pad2(f.get("section")) + (roll ? pad2(roll) : "--");
+  };
+  form.oninput = preview;
+  preview();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(form));
+    const body = { ...f, class: +f.class, section: +f.section, class_roll: +f.class_roll };
+    try {
+      const saved = await api(editing ? "/students/" + s.roll : "/students", { method: editing ? "PUT" : "POST", body });
+      closeModal($("#studentModal"));
+      toast(editing ? "Changes saved" : `${saved.name} added with roll ${saved.roll}`);
+      loadStudents();
+      if (editing && $("#profileModal").classList.contains("open")) openProfile(saved.roll);
+    } catch (err) { handleError(err); }
+  };
+  openModal($("#studentModal"));
+}
+
+// ---------- Edit marks ----------
+function openMarks(s, results, subjects, examId) {
+  examId = examId || (exams[0] && exams[0].id);
+  const form = $("#marksForm");
+  const marksFor = (id) => {
+    const r = results.find((x) => x.exam_id === id);
+    const map = {};
+    (r ? r.subjects : []).forEach((x) => (map[x.subject] = x.obtained));
+    return map;
+  };
+  const draw = (id) => {
+    const current = marksFor(id);
+    form.innerHTML = `
+      <div class="form-head">
+        <div><h3>Marks · ${esc(s.name)}</h3><p>Roll ${esc(s.roll)} · out of 100 in each subject</p></div>
+        <button class="modal-close" data-close aria-label="Close" type="button">${ICON_CLOSE}</button>
+      </div>
+      <div class="modal-body">
+        <div class="field" style="margin-bottom:16px"><label>Exam</label>
+          <select name="exam_id">${exams.map((e) => `<option value="${e.id}" ${e.id === id ? "selected" : ""}>${esc(e.name)} · ${esc(e.held)}</option>`).join("")}</select>
+        </div>
+        <div class="marks-grid">
+          ${subjects.map((sub) => `
+            <div class="mark-field">
+              <label for="m_${esc(sub)}">${esc(sub)}</label>
+              <input id="m_${esc(sub)}" data-subject="${esc(sub)}" type="number" min="0" max="100" value="${current[sub] ?? ""}" required>
+              <span class="grade-slot"></span>
+            </div>`).join("")}
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost btn-sm" data-close type="button">Cancel</button>
+        <button class="btn btn-navy btn-sm" type="submit">Save marks</button>
+      </div>`;
+    const showGrades = () => form.querySelectorAll(".mark-field").forEach((f) => {
+      const v = f.querySelector("input").value;
+      const g = v === "" ? "" : GRADES.find(([range]) => +v >= +range.split("–")[0].trim())?.[1];
+      f.querySelector(".grade-slot").innerHTML = g ? gradeBadge(g) : "";
+    });
+    form.oninput = showGrades;
+    showGrades();
+    form.querySelector("[name=exam_id]").onchange = (e) => draw(+e.target.value);
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const examID = +form.querySelector("[name=exam_id]").value;
+    const marks = {};
+    form.querySelectorAll("[data-subject]").forEach((i) => (marks[i.dataset.subject] = +i.value));
+    try {
+      await api(`/students/${s.roll}/marks`, { method: "PUT", body: { exam_id: examID, marks } });
+      closeModal($("#marksModal"));
+      toast("Marks saved");
+      const index = exams.findIndex((x) => x.id === examID);
+      openProfile(s.roll, Math.max(0, index));
+      loadStudents();
+    } catch (err) { handleError(err); }
+  };
+  draw(examId);
+  openModal($("#marksModal"));
+}
+
+// ---------- Notices ----------
+async function loadNotices() {
+  try {
+    const list = await api("/notices");
+    $("#adminNotices").innerHTML = list.map((n) => {
+      const d = new Date(n.posted_on + "T00:00:00");
+      return `
+        <div class="admin-notice">
+          <div class="date-tile"><b>${d.getDate()}</b><span>${d.toLocaleDateString("en-GB", { month: "short" })}</span></div>
+          <div>
+            <div class="tags"><span class="tag tag-${esc(n.category)}">${esc(n.category)}</span>${n.important ? `<span class="tag tag-important">Important</span>` : ""}</div>
+            <h4>${esc(n.title)}</h4><p>${esc(n.body)}</p>
+          </div>
+          <button class="icon-btn danger" data-id="${n.id}" title="Delete notice" aria-label="Delete notice">${ICON.trash}</button>
+        </div>`;
+    }).join("") || `<p class="empty">No notices yet.</p>`;
+  } catch (err) { handleError(err); }
+}
+$("#adminNotices").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-id]");
+  if (!b || !confirm("Delete this notice?")) return;
+  try { await api("/notices/" + b.dataset.id, { method: "DELETE" }); toast("Notice deleted"); loadNotices(); } catch (err) { handleError(err); }
+});
+$("#noticeForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    await api("/notices", { method: "POST", body: { title: f.get("title"), body: f.get("body"), category: f.get("category"), important: f.get("important") === "on" } });
+    e.target.reset();
+    toast("Notice posted on the home page");
+    loadNotices();
+  } catch (err) { handleError(err); }
+});
+
+// ---------- Inbox ----------
+async function loadInbox() {
+  try {
+    const d = await api("/inbox");
+    $("#admissionRows").innerHTML = d.admissions.length ? d.admissions.map((a) => `
+      <tr style="cursor:default">
+        <td><b>${esc(a.student_name)}</b></td><td>Class ${a.class}</td><td>${esc(a.parent_name)}</td>
+        <td>${esc(a.phone)}</td><td style="white-space:normal;max-width:300px">${esc(a.message) || "–"}</td><td>${esc(a.created_at)}</td>
+      </tr>`).join("") : `<tr><td colspan="6" class="empty">No admission enquiries yet. They appear here when someone fills in the form on the home page.</td></tr>`;
+    $("#messageList").innerHTML = d.messages.length ? d.messages.map((m) => `
+      <div class="msg">
+        <header><b>${esc(m.name)} · ${esc(m.subject) || "No subject"}</b><small>${esc(m.email)} · ${esc(m.created_at)}</small></header>
+        <p>${esc(m.message)}</p>
+      </div>`).join("") : `<p class="empty">No messages yet.</p>`;
+  } catch (err) { handleError(err); }
+}
